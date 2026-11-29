@@ -1,0 +1,58 @@
+# configs/base.yaml: 全局默认配置; 实验配置通过 `_base_` 继承并只写需覆盖的字段.
+# 覆盖示例 (configs/rq1_main.yaml):
+#   _base_: base.yaml
+#   experiment: {name: rq1_main, rq: RQ1}
+#   model: {hidden_dim: 512}
+#   train: {lr: 5.0e-4}
+# 解析规则: 递归合并(dict 合并, 标量/列表直接替换); 运行时保存解析后完整配置为
+#   results/runs/<config_id>/config.yaml, config_id = 解析后配置的短哈希.
+
+project:
+  name: ABBR                   # 项目缩写
+  venue: neurips               # 目标会议, 供 plot_style 读取尺寸
+
+experiment:
+  name: base                   # 实验名, 覆盖文件中必须修改
+  rq: null                     # 对应 RQ 编号, 如 RQ1
+  seeds: [42, 43, 44]          # 与 docs/protocol.md 一致
+  debug: false                 # true: 小数据集 smoke test
+
+data:
+  data_root: ../datasets       # 原始数据(只读)
+  cache_dir: data/             # 预处理缓存
+  name: dataset_a
+  split: {train: 0.8, val: 0.1, test: 0.1}  # 若数据集自带划分, 以 protocol 为准
+  debug_subset: 1000           # debug 模式下使用的样本数
+  num_workers: 8
+
+model:
+  name: backbone               # build_model(cfg) 依据此字段选择模型或基线
+  hidden_dim: 256
+  num_layers: 2
+  dropout: 0.1
+
+train:
+  epochs: 50
+  batch_size: 64
+  optimizer: adamw
+  lr: 1.0e-3
+  weight_decay: 1.0e-2
+  scheduler: cosine
+  amp: true                    # 混合精度
+  early_stop: {metric: val_f1, mode: max, patience: 10}
+  ckpt: {dir: results/ckpt, save_last: true, save_best: true}
+  resume: auto                 # auto: 存在 last.pt 则续训; false: 从头训练
+
+eval:
+  metrics: [f1, acc]
+  select_by: val_f1            # 仅依据验证集选择配置
+
+tuning:                        # 超参搜索空间(仅在验证集上使用)
+  budget: 20                   # 每个方法相同的调参预算
+  space:
+    train.lr: [1.0e-4, 5.0e-4, 1.0e-3]
+    model.hidden_dim: [128, 256, 512]
+
+output:
+  results_dir: results/
+  log_every: 50                # 每 N step 记录日志
